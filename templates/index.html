@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% block content %}
+<header class="appbar">
+  <div class="appbar-in">
+    <div class="brand"><span class="logo">{% include "_dumbbell.svg" %}</span><span class="brand-name">Workout Tracker</span></div>
+    <div class="appbar-actions">
+      <button class="icon-btn" id="theme" type="button" aria-label="Toggle theme" title="Toggle theme">
+        <svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+      <a class="btn small" href="{{ url_for('export_csv') }}">Export CSV</a>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token }}">
+        <button class="btn small">Sign out</button>
+      </form>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <div class="page-head">
+    <div>
+      <h1>Dashboard</h1>
+      <p class="muted">Your training at a glance.</p>
+    </div>
+    <button class="btn primary" id="add-btn" type="button">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      Log workout
+    </button>
+  </div>
+
+  <section class="stats" aria-label="Summary">
+    <div class="stat card"><span class="stat-label">Entries</span><b data-count="{{ count }}">{{ count }}</b></div>
+    <div class="stat card"><span class="stat-label">Total reps</span><b data-count="{{ total_reps }}">{{ total_reps }}</b></div>
+    <div class="stat card"><span class="stat-label">Volume</span><b data-count="{{ volume }}">{{ volume }}</b><small>kg lifted</small></div>
+    <div class="stat card"><span class="stat-label">Training days</span><b data-count="{{ days }}">{{ days }}</b></div>
+  </section>
+
+  <div class="layout">
+    <section class="col-main">
+      <div class="card list-card">
+        <div class="list-head">
+          <h2>Workout history</h2>
+          <div class="search">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="search" type="search" placeholder="Search exercises" autocomplete="off" aria-label="Search exercises">
+          </div>
+        </div>
+
+        {% if not groups %}
+          <div class="empty">
+            <div class="empty-icon">{% include "_dumbbell.svg" %}</div>
+            <p><strong>No workouts logged yet</strong></p>
+            <p class="muted">Add your first set to start tracking progress.</p>
+            <button class="btn primary" type="button" data-open-sheet>Log workout</button>
+          </div>
+        {% endif %}
+
+        <div id="history">
+        {% for g in groups %}
+          <div class="day" data-day>
+            <div class="day-head">
+              <h3>{{ g.date.strftime('%A, %d %B %Y') }}</h3>
+              <span class="muted">{{ '{:,}'.format(g.volume) }} kg</span>
+            </div>
+            {% for w in g["items"] %}
+              <div class="row {{ 'active' if editing and editing.id == w.id }}" data-name="{{ w.exercise|lower }}">
+                <div class="row-main">
+                  <span class="row-name">{{ w.exercise }}</span>
+                  {% if w.id in pr_ids %}<span class="pr" title="Heaviest lift for this exercise">PR</span>{% endif %}
+                </div>
+                <div class="metric"><b>{{ w.reps }}</b><span>reps</span></div>
+                <div class="metric"><b>{{ w.kg|kg }}</b><span>kg</span></div>
+                <div class="metric vol"><b>{{ '{:,}'.format((w.reps * w.kg)|round|int) }}</b><span>volume</span></div>
+                <div class="row-actions">
+                  <a class="icon-btn" href="{{ url_for('index', edit=w.id) }}" aria-label="Edit {{ w.exercise }}" title="Edit">
+                    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>
+                  </a>
+                  <form method="post" action="{{ url_for('delete', wid=w.id) }}" class="del-form" data-name="{{ w.exercise }}">
+                    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+                    <button class="icon-btn danger" aria-label="Delete {{ w.exercise }}" title="Delete">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
+                    </button>
+                  </form>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% endfor %}
+        </div>
+        <p class="no-match muted" id="no-match" hidden>No exercises match your search.</p>
+      </div>
+    </section>
+
+    <aside class="col-side">
+      <section class="card chart">
+        <div class="card-head"><h2>Last 7 days</h2><span class="accent-text">{{ '{:,}'.format(week_total) }} kg</span></div>
+        <div class="bars">
+          {% for x in week %}
+            <div class="bar-col {{ 'today' if x.today }}" title="{{ '{:,}'.format(x.volume) }} kg">
+              <div class="bar-track"><div class="bar" style="--h:{{ x.pct }}%;--d:{{ loop.index0 * 60 }}ms"></div></div>
+              <span>{{ x.label }}</span>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>Personal bests</h2></div>
+        {% if bests %}
+          <ul class="bests">
+            {% for w in bests %}
+              <li>
+                <div class="best-top"><span>{{ w.exercise }}</span><b>{{ w.kg|kg }} kg</b></div>
+                <div class="meter"><div style="--w:{{ (w.kg / top_kg * 100)|round|int }}%"></div></div>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted">Your heaviest lifts will appear here.</p>
+        {% endif %}
+      </section>
+    </aside>
+  </div>
+</main>
+
+<button class="fab" id="fab" type="button" aria-label="Log workout">
+  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+</button>
+
+<dialog id="sheet" class="sheet" data-open="{{ '1' if editing else '0' }}" data-home="{{ url_for('index') }}">
+  <form method="post" action="{{ url_for('edit', wid=editing.id) if editing else url_for('add') }}">
+    <div class="sheet-head">
+      <h2>{{ 'Edit workout' if editing else 'Log workout' }}</h2>
+      <button type="button" class="icon-btn" id="sheet-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <input type="hidden" name="csrf" value="{{ csrf_token }}">
+    <div class="grid">
+      <div class="full">
+        <label for="ex">Exercise</label>
+        <input id="ex" name="exercise" list="ex-list" maxlength="60" placeholder="e.g. Bench press" required autocomplete="off"
+               value="{{ editing.exercise if editing else '' }}">
+        <datalist id="ex-list">{% for e in exercises %}<option value="{{ e }}">{% endfor %}</datalist>
+      </div>
+      <div>
+        <label for="reps">Reps</label>
+        <div class="stepper">
+          <button type="button" class="step" data-target="reps" data-d="-1" aria-label="Fewer reps">−</button>
+          <input id="reps" name="reps" type="number" min="1" inputmode="numeric" required value="{{ editing.reps if editing else '' }}">
+          <button type="button" class="step" data-target="reps" data-d="1" aria-label="More reps">+</button>
+        </div>
+      </div>
+      <div>
+        <label for="kg">Weight (kg)</label>
+        <div class="stepper">
+          <button type="button" class="step" data-target="kg" data-d="-2.5" aria-label="Less weight">−</button>
+          <input id="kg" name="kg" type="number" min="0" step="0.5" inputmode="decimal" required value="{{ editing.kg if editing else '' }}">
+          <button type="button" class="step" data-target="kg" data-d="2.5" aria-label="More weight">+</button>
+        </div>
+      </div>
+      <div class="full">
+        <label for="date">Date</label>
+        <input id="date" name="date" type="date" required value="{{ editing.date.isoformat() if editing else today }}">
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn grow" id="sheet-cancel">Cancel</button>
+      <button class="btn primary grow">{{ 'Save changes' if editing else 'Add workout' }}</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="confirm" class="sheet small-sheet">
+  <form method="dialog">
+    <h2>Delete workout?</h2>
+    <p class="muted" id="confirm-text"></p>
+    <div class="actions">
+      <button class="btn grow" value="cancel">Cancel</button>
+      <button class="btn danger-solid grow" value="ok">Delete</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

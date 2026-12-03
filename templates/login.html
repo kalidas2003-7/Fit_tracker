@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block content %}
+<main class="login">
+  <div class="login-card card">
+    <span class="logo">{% include "_dumbbell.svg" %}</span>
+    <h1>Welcome back</h1>
+    <p class="muted">Sign in to your workout log.</p>
+    <form method="post">
+      <input type="hidden" name="csrf" value="{{ csrf_token }}">
+      <label for="pw">Password</label>
+      <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
+      <button class="btn primary block">Sign in</button>
+    </form>
+  </div>
+</main>
+{% endblock %}
